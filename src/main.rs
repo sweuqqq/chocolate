@@ -1,13 +1,18 @@
 use std::{thread, time::Duration};
 
-use chocolate::wayland;
+use chocolate::{pam::bridge, wayland};
 
 fn main() {
-    let session = wayland::client::lock_session();
+    // match bridge::auth("chocolate") {
+    //     Ok(()) => println!("!"),
+    //     Err(e) => println!("Error: {:?}", e),
+    // }
+
+    let session = wayland::session::lock();
 
     if session.state.is_locked {
-        thread::sleep(Duration::from_secs(5));
+        thread::sleep(Duration::from_secs(1));
 
-        wayland::client::destroy_session(session);
+        wayland::session::destroy(session);
     }
 }

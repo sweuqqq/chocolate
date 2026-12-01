@@ -6,3 +6,7 @@ edition = "2024"
 [dependencies]
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+pam = "0.8.0"
+uzers = "0.12.2"
+zeroize = "1.9.2"
+rustix = { version = "1.1.6", features = ["fs", "mm"] }

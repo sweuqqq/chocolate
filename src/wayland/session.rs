@@ -10,13 +10,17 @@ pub struct LockedSession {
     pub state: State,
 }
 
-pub fn lock_session() -> LockedSession {
+pub fn lock() -> LockedSession {
     let connection = Connection::connect_to_env().unwrap();
     let mut event_queue = connection.new_event_queue();
     let qh: QueueHandle<State> = event_queue.handle();
 
     let mut state = State {
         lock_manager: None,
+        compositor: None,
+        shm: None,
+        outputs: Vec::new(),
+        lock_surfaces: Vec::new(),
         is_locked: false,
     };
 
@@ -26,9 +30,10 @@ pub fn lock_session() -> LockedSession {
     let manager = state
         .lock_manager
         .as_ref()
-        .expect("Композитор не поддерживает ext-session-lock-v1");
+        .expect("Composer not support ext-session-lock-v1");
 
     let lock = manager.lock(&qh, ());
+    state.create_lock_surfaces(&lock, &qh);
 
     while !state.is_locked {
         event_queue.blocking_dispatch(&mut state).unwrap();
@@ -42,7 +47,7 @@ pub fn lock_session() -> LockedSession {
     }
 }
 
-pub fn destroy_session(mut session: LockedSession) {
+pub fn destroy(mut session: LockedSession) {
     session.lock.unlock_and_destroy();
     session.event_queue.roundtrip(&mut session.state).unwrap();
 }
