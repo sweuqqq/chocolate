@@ -1,10 +1,13 @@
+use std::any::Any;
 use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
+    Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
     protocol::{
         wl_buffer::{self, WlBuffer},
         wl_compositor::WlCompositor,
+        wl_keyboard::{self, WlKeyboard},
         wl_output::WlOutput,
         wl_registry,
+        wl_seat::{self, Capability, WlSeat},
         wl_shm::WlShm,
         wl_shm_pool::WlShmPool,
         wl_surface::WlSurface,
@@ -16,15 +19,18 @@ use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_v1::{self, ExtSessionLockV1},
 };
 
-use crate::wayland::render::render;
+use crate::wayland::{keyboard::KeyboardState, render::render};
 
+#[derive(Default)]
 pub struct State {
     pub lock_manager: Option<ExtSessionLockManagerV1>,
     pub compositor: Option<WlCompositor>,
     pub shm: Option<WlShm>,
     pub outputs: Vec<WlOutput>,
     pub lock_surfaces: Vec<(WlSurface, ExtSessionLockSurfaceV1)>,
+    pub keyboard: KeyboardState,
     pub is_locked: bool,
+    proxies: Vec<Box<dyn Any>>, // Держит живыми WlSeat и WlKeyboard, не раздувая State
 }
 
 impl State {
@@ -55,22 +61,57 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
         {
             match interface.as_str() {
                 "ext_session_lock_manager_v1" => {
-                    state.lock_manager = Some(registry.bind(name, version.min(1), qh, ()));
+                    state.lock_manager = Some(registry.bind(name, version.min(1), qh, ()))
                 }
                 "wl_compositor" => {
-                    state.compositor = Some(registry.bind(name, version.min(5), qh, ()));
+                    state.compositor = Some(registry.bind(name, version.min(5), qh, ()))
                 }
-                "wl_shm" => {
-                    state.shm = Some(registry.bind(name, version.min(1), qh, ()));
-                }
-                "wl_output" => {
-                    state
-                        .outputs
-                        .push(registry.bind(name, version.min(4), qh, ()));
-                }
+                "wl_shm" => state.shm = Some(registry.bind(name, version.min(1), qh, ())),
+                "wl_output" => state
+                    .outputs
+                    .push(registry.bind(name, version.min(4), qh, ())),
+                "wl_seat" => state.proxies.push(Box::new(registry.bind::<WlSeat, _, _>(
+                    name,
+                    version.min(7),
+                    qh,
+                    (),
+                ))),
                 _ => {}
             }
         }
+    }
+}
+
+impl Dispatch<WlSeat, ()> for State {
+    fn event(
+        state: &mut Self,
+        seat: &WlSeat,
+        event: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        if let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(caps),
+        } = event
+        {
+            if caps.contains(Capability::Keyboard) {
+                state.proxies.push(Box::new(seat.get_keyboard(qh, ())));
+            }
+        }
+    }
+}
+
+impl Dispatch<WlKeyboard, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &WlKeyboard,
+        event: wl_keyboard::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        state.keyboard.handle_event(event);
     }
 }
 
@@ -110,7 +151,6 @@ impl Dispatch<ExtSessionLockSurfaceV1, ()> for State {
         } = event
         {
             lock_surface.ack_configure(serial);
-
             if let (Some(shm), Some((surface, _))) = (
                 &state.shm,
                 state

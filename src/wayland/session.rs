@@ -10,19 +10,25 @@ pub struct LockedSession {
     pub state: State,
 }
 
+impl LockedSession {
+    pub fn wait_for_password(&mut self) -> String {
+        loop {
+            self.event_queue.blocking_dispatch(&mut self.state).unwrap();
+
+            if self.state.keyboard.submitted {
+                self.state.keyboard.submitted = false;
+                return std::mem::take(&mut self.state.keyboard.buffer);
+            }
+        }
+    }
+}
+
 pub fn lock() -> LockedSession {
     let connection = Connection::connect_to_env().unwrap();
     let mut event_queue = connection.new_event_queue();
     let qh: QueueHandle<State> = event_queue.handle();
 
-    let mut state = State {
-        lock_manager: None,
-        compositor: None,
-        shm: None,
-        outputs: Vec::new(),
-        lock_surfaces: Vec::new(),
-        is_locked: false,
-    };
+    let mut state = State::default();
 
     let _registry = connection.display().get_registry(&qh, ());
     event_queue.roundtrip(&mut state).unwrap();
