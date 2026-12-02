@@ -30,7 +30,7 @@ pub struct State {
     pub lock_surfaces: Vec<(WlSurface, ExtSessionLockSurfaceV1)>,
     pub keyboard: KeyboardState,
     pub is_locked: bool,
-    proxies: Vec<Box<dyn Any>>, // Держит живыми WlSeat и WlKeyboard, не раздувая State
+    proxies: Vec<Box<dyn Any>>,
 }
 
 impl State {

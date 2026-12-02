@@ -1,5 +1,6 @@
 use wayland_client::{Connection, EventQueue, QueueHandle};
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::wayland::protocol::State;
 
@@ -11,13 +12,17 @@ pub struct LockedSession {
 }
 
 impl LockedSession {
-    pub fn wait_for_password(&mut self) -> String {
+    pub fn wait_for_password(&mut self) -> Zeroizing<String> {
         loop {
             self.event_queue.blocking_dispatch(&mut self.state).unwrap();
 
             if self.state.keyboard.submitted {
                 self.state.keyboard.submitted = false;
-                return std::mem::take(&mut self.state.keyboard.buffer);
+
+                let password = Zeroizing::new(self.state.keyboard.buffer.clone());
+                self.state.keyboard.buffer.zeroize();
+
+                return password;
             }
         }
     }
