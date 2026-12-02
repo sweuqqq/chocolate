@@ -19,7 +19,7 @@ use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_v1::{self, ExtSessionLockV1},
 };
 
-use crate::wayland::{keyboard::KeyboardState, render::render};
+use crate::wayland::{keyboard::KeyboardState, render::draw};
 
 #[derive(Default)]
 pub struct State {
@@ -158,7 +158,7 @@ impl Dispatch<ExtSessionLockSurfaceV1, ()> for State {
                     .iter()
                     .find(|(_, ls)| ls == lock_surface),
             ) {
-                render(shm, surface, width, height, qh);
+                draw::render(shm, surface, width, height, qh);
             }
         }
     }

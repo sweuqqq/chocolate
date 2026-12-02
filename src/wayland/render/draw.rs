@@ -1,4 +1,5 @@
 use std::os::fd::AsFd;
+
 use wayland_client::{
     Dispatch, QueueHandle,
     protocol::{
@@ -9,6 +10,8 @@ use wayland_client::{
     },
 };
 
+use crate::wayland::render::text;
+
 pub fn render<State>(
     shm: &WlShm,
     surface: &WlSurface,
@@ -18,19 +21,10 @@ pub fn render<State>(
 ) where
     State: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, ()> + 'static,
 {
-    draw_solid_color(shm, surface, width, height, 0x00808080, qh);
-}
+    if width == 0 || height == 0 {
+        return;
+    }
 
-fn draw_solid_color<State>(
-    shm: &WlShm,
-    surface: &WlSurface,
-    width: u32,
-    height: u32,
-    color_xrgb: u32,
-    qh: &QueueHandle<State>,
-) where
-    State: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, ()> + 'static,
-{
     let stride = width * 4;
     let size = (stride * height) as usize;
 
@@ -49,7 +43,27 @@ fn draw_solid_color<State>(
         .unwrap();
 
         let pixels = std::slice::from_raw_parts_mut(ptr as *mut u32, (width * height) as usize);
-        pixels.fill(color_xrgb);
+
+        pixels.fill(0x00000000);
+
+        let scale = 2;
+        let w = 600;
+        let h = 300;
+        let x = width.saturating_sub(w) / 2;
+        let y = height.saturating_sub(h) / 2;
+
+        // Title
+        let title = "Chocolate";
+        text::draw(
+            pixels,
+            width,
+            height,
+            x + (w - text::width(title, scale)) / 2,
+            y + 24,
+            title,
+            0x00FFFFFF,
+            scale,
+        );
 
         rustix::mm::munmap(ptr, size).unwrap();
     }
@@ -69,5 +83,5 @@ fn draw_solid_color<State>(
     surface.damage_buffer(0, 0, width as i32, height as i32);
     surface.commit();
 
-    pool.destroy();
+    // pool.destroy();
 }
